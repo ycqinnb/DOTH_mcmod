@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "package": "yc.ycqin.doth.mixins",
+  "refmap": "mixins.doth.refmap.json",
+  "target": "@env(DEFAULT)",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "EntityPolarBearMixin"
+  ]
+}

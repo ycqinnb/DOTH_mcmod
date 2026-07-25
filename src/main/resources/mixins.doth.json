@@ -1,0 +1,33 @@
+{
+  "required": true,
+  "package": "yc.ycqin.doth.mixins",
+  "refmap": "mixins.doth.refmap.json",
+  "target": "@env(DEFAULT)",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "EntityPolarBearMixin",
+    "EntityRideableMixin",
+    "MixinBeckonBlockInfestation",
+    "MixinBlockParasiteSpreading",
+    "flam.EntityFlamAIDisableMixin",
+    "flam.EntityFlamMixin",
+    "flam.MixinEntityOrbScary",
+    "mobend.MixinModelMorph",
+    "mobend.PlayerControllerMixin",
+    "potion.MixinEntityAIAncientSummon",
+    "potion.MixinEntityAIDodAttack",
+    "potion.MixinEntityAIVenkrolSummon",
+    "tsw.MixinEntityNade",
+    "tsw.MixinEntityOrbBoom",
+    "tsw.MixinEntityOrbVoid",
+    "tsw.MixinEntityProjectileAlafhaBall",
+    "tsw.MixinEntityProjectileLenciaBall",
+    "tsw.MixinEntityProjectileNade",
+    "tsw.MixinEntityProjectilePullball",
+    "tsw.MixinEntityProjectileSpineball"
+  ],
+  "client": [
+    "MixinModelInfHuman",
+    "epicfight.MixinAnimatorClientDOTHPose"
+  ]
+}

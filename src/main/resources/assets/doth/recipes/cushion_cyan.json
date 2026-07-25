@@ -1,0 +1,17 @@
+﻿{
+  "type": "minecraft:crafting_shaped",
+  "group": "doth:cushion",
+  "pattern": [
+    "WWW"
+  ],
+  "key": {
+    "W": {
+      "item": "minecraft:wool",
+      "data": 9
+    }
+  },
+  "result": {
+    "item": "doth:cushion_cyan",
+    "count": 3
+  }
+}
