@@ -145,16 +145,31 @@ public class RenderAltarController extends TileEntitySpecialRenderer<TileEntityA
             }
         }
 
-        // 渲染悬浮物品
-        ItemStack item = te.getCurrentItem();
-        if (!item.isEmpty()) {
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(x + 0.5, y + 0.8, z + 0.5); // 调整高度至模型内部
+        // 渲染悬浮物品（6 槽位环绕排列，每个槽位一种物品）
+        net.minecraftforge.items.IItemHandler inv = te.getCapability(
+                net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+        if (inv != null) {
+            int count = 0;
+            for (int i = 0; i < inv.getSlots(); i++) {
+                if (!inv.getStackInSlot(i).isEmpty()) count++;
+            }
+            int idx = 0;
             long time = te.getWorld().getTotalWorldTime();
-            GlStateManager.rotate((time + partialTicks) * 2, 0, 1, 0);
-            GlStateManager.scale(1.2f, 1.2f, 1.2f);
-            Minecraft.getMinecraft().getRenderItem().renderItem(item, ItemCameraTransforms.TransformType.GROUND);
-            GlStateManager.popMatrix();
+            for (int i = 0; i < inv.getSlots(); i++) {
+                ItemStack item = inv.getStackInSlot(i);
+                if (item.isEmpty()) continue;
+                double angle = (time + partialTicks) * 0.02
+                        + (count > 1 ? idx * Math.PI * 2.0 / count : 0);
+                double ox = Math.cos(angle) * 0.35;
+                double oz = Math.sin(angle) * 0.35;
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(x + 0.5 + ox, y + 0.8, z + 0.5 + oz); // 调整高度至模型内部
+                GlStateManager.rotate((time + partialTicks) * 2, 0, 1, 0);
+                GlStateManager.scale(1.1f, 1.1f, 1.1f);
+                Minecraft.getMinecraft().getRenderItem().renderItem(item, ItemCameraTransforms.TransformType.GROUND);
+                GlStateManager.popMatrix();
+                idx++;
+            }
         }
 
         renderTransformProgress(te,x,y,z,partialTicks);

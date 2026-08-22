@@ -4,9 +4,10 @@
   "refmap": "mixins.doth.refmap.json",
   "target": "@env(DEFAULT)",
   "compatibilityLevel": "JAVA_8",
+  "plugin": "yc.ycqin.doth.mixins.SRPCompatMixinPlugin",
   "mixins": [
-    "EntityPolarBearMixin",
     "EntityRideableMixin",
+    "MixinEntityParasiteBase",
     "MixinBeckonBlockInfestation",
     "MixinBlockParasiteSpreading",
     "flam.EntityFlamAIDisableMixin",
@@ -21,6 +22,7 @@
     "tsw.MixinEntityOrbBoom",
     "tsw.MixinEntityOrbVoid",
     "tsw.MixinEntityProjectileAlafhaBall",
+    "tsw.MixinEntityProjectileKirinSlash",
     "tsw.MixinEntityProjectileLenciaBall",
     "tsw.MixinEntityProjectileNade",
     "tsw.MixinEntityProjectilePullball",
@@ -28,6 +30,7 @@
   ],
   "client": [
     "MixinModelInfHuman",
+    "MixinGuiSRPWorldSettings",
     "epicfight.MixinAnimatorClientDOTHPose"
   ]
 }

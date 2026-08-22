@@ -52,37 +52,82 @@ public class BlockAltarController extends Block implements ITileEntityProvider {
     public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
         TileEntity te = world.getTileEntity(pos);
         if (te instanceof TileEntityAltarController) {
+            ItemStack held = player.getHeldItem(hand);
+
+            // 手持「寄群日记」物品右键祭坛 → 打开配方编辑器（原版容器 GUI）
+            if (held.getItem() == ItemReg.ITEM_DOTH) {
+                player.openGui(yc.ycqin.doth.DOTHMod.MODID,
+                        yc.ycqin.doth.proxy.CommonProxy.GUI_ALTAR_EDITOR,
+                        world, pos.getX(), pos.getY(), pos.getZ());
+                return true;
+            }
+
             IFluidHandler handler = ((TileEntityAltarController) te).getTank();
             if (FluidUtil.interactWithFluidHandler(player, hand, handler)) {
                 return true;
             }
-            ItemStack held = player.getHeldItem(hand);
             IItemHandler itemhandler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
             if (itemhandler != null) {
                 if (held.isEmpty()) {
-                    // 空手右键：取出物品
-                    ItemStack extracted = itemhandler.extractItem(0, 1, false);
-                    if (!extracted.isEmpty()) {
-                        if (!player.inventory.addItemStackToInventory(extracted)) {
-                            player.dropItem(extracted, false);
+                    // 潜行 + 空手右键：从最后一个非空槽位整组取出
+                    if (player.isSneaking()) {
+                        int slot = lastNonEmptySlot(itemhandler);
+                        if (slot >= 0) {
+                            ItemStack extracted = itemhandler.extractItem(slot, itemhandler.getSlotLimit(slot), false);
+                            if (!extracted.isEmpty()) {
+                                if (!player.inventory.addItemStackToInventory(extracted)) {
+                                    player.dropItem(extracted, false);
+                                }
+                                return true;
+                            }
                         }
                         return true;
                     }
+                    // 空手右键：检测材料能否合成，能则开始转换（服务端执行）
+                    if (!world.isRemote) {
+                        ((TileEntityAltarController) te).tryStartTransform(player);
+                    }
+                    return true;
                 } else {
-                    // 手持物品：放入物品，前提是槽位为空
-                    if (itemhandler.getStackInSlot(0).isEmpty()) {
-                        ItemStack remaining = itemhandler.insertItem(0, held.copy(), false);
-                        if (remaining.getCount() < held.getCount()) {
-                            held.shrink(held.getCount() - remaining.getCount());
-                            return true;
-                        }
-                    } else {
-                        player.sendMessage(new TextComponentString("祭坛已有物品，请先取出"));
+                    // 手持物品：放入（同类型槽优先，其次第一个空格，最多 6 种物品）
+                    int slot = findInsertSlot(itemhandler, held);
+                    if (slot < 0) {
+                        player.sendMessage(new TextComponentString("祭坛已满（最多 6 种物品），请先取出"));
                         return true;
                     }
+                    ItemStack remaining = itemhandler.insertItem(slot, held.copy(), false);
+                    if (remaining.getCount() < held.getCount()) {
+                        held.shrink(held.getCount() - remaining.getCount());
+                        return true;
+                    }
+                    player.sendMessage(new TextComponentString("无法放入"));
                 }
             }
         }
         return super.onBlockActivated(world, pos, state, player, hand, facing, hitX, hitY, hitZ);
+    }
+
+    /** 找到可放入的槽位：同类型且未满的槽优先，其次第一个空格 */
+    private static int findInsertSlot(IItemHandler handler, ItemStack stack) {
+        int empty = -1;
+        for (int i = 0; i < handler.getSlots(); i++) {
+            ItemStack in = handler.getStackInSlot(i);
+            if (in.isEmpty()) {
+                if (empty < 0) empty = i;
+                continue;
+            }
+            if (in.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(in, stack) && in.getCount() < handler.getSlotLimit(i)) {
+                return i; // 同类型且有空间
+            }
+        }
+        return empty;
+    }
+
+    /** 最后一个非空槽位（从后往前找，模拟“后放先取”） */
+    private static int lastNonEmptySlot(IItemHandler handler) {
+        for (int i = handler.getSlots() - 1; i >= 0; i--) {
+            if (!handler.getStackInSlot(i).isEmpty()) return i;
+        }
+        return -1;
     }
 }

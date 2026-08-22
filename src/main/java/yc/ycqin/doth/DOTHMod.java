@@ -18,7 +18,7 @@ public class DOTHMod
 {
     public static final String MODID = "doth";
     public static final String NAME = "Diary-Of-The-Hive";
-    public static final String VERSION = "1.2.1";
+    public static final String VERSION = "1.2.4";
 
     public static ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 
@@ -39,6 +39,8 @@ public class DOTHMod
     @EventHandler
     public void init(FMLInitializationEvent event)
     {
+        // 注册 GUI 处理器（祭坛配方编辑器）
+        net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(DOTHMod.instance, proxy);
         proxy.init(event);
     }
 

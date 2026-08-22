@@ -8,6 +8,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.datasync.DataParameter;
 import yc.ycqin.doth.IPlayerShadow;
 import yc.ycqin.doth.common.capability.CapabilityShadow;
+import yc.ycqin.doth.common.entity.EntityLatchDOTH;
 import yc.ycqin.doth.common.item.BlueCreeperSword;
 import yc.ycqin.doth.common.item.ItemReg;
 
@@ -18,7 +19,6 @@ public class ProtectHelper {
     public static float getHealth(EntityLivingBase self) {
         float current = getRealHealth(self);
         NBTTagCompound data = self.getEntityData();
-
         if (!(self instanceof EntityPlayer)){
             return current;
         }

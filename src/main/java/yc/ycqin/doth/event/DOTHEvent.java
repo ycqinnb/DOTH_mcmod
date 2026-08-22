@@ -25,6 +25,7 @@ import yc.ycqin.doth.IPlayerShadow;
 import yc.ycqin.doth.common.Iplayer.IPlayerPuller;
 import yc.ycqin.doth.common.Iplayer.IRideableParasite;
 import yc.ycqin.doth.common.capability.CapabilityShadow;
+import yc.ycqin.doth.common.entity.EntityLatchDOTH;
 import yc.ycqin.doth.common.item.ItemReg;
 import yc.ycqin.doth.common.skill.NeuroLinkSkill;
 import yc.ycqin.doth.common.skill.SkillDragonSlash;
@@ -58,6 +59,8 @@ public class DOTHEvent {
 
     @SubscribeEvent
     public void onEntityInteract(PlayerInteractEvent.EntityInteractSpecific event) {
+        // srpc 兼容模式：禁用右键骑乘寄生虫（兼容寄生蜂等修改 SRP 的 mod）
+        if (yc.ycqin.doth.config.SRPCompatConfig.enabled) return;
         EntityPlayer player = event.getEntityPlayer();
         // 客户端发送请求包给服务端
         if (!player.world.isRemote) return;
@@ -77,7 +80,7 @@ public class DOTHEvent {
         EntityPlayer player = event.getEntityPlayer();
 
         // 必须蹲下且目标实体是寄生虫
-        if (player.isSneaking() && event.getTarget() instanceof EntityParasiteBase && player.getHeldItemMainhand().isEmpty()) {
+        if (player.isSneaking() && event.getTarget() instanceof EntityParasiteBase && !(event.getTarget() instanceof EntityLatchDOTH) && player.getHeldItemMainhand().isEmpty()) {
             EntityParasiteBase parasite = (EntityParasiteBase) event.getTarget();
             // 仅在服务端执行，避免双端重复
             if (!parasite.world.isRemote) {

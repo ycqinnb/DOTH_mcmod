@@ -4,6 +4,7 @@
   "refmap": "mixins.doth.refmap.json",
   "target": "@env(DEFAULT)",
   "compatibilityLevel": "JAVA_8",
+  "plugin": "yc.ycqin.doth.mixins.SRPCompatMixinPlugin",
   "mixins": [
     "EntityPolarBearMixin"
   ]

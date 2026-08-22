@@ -4,9 +4,6 @@ import com.dhanantry.scapeandrunparasites.SRPMain;
 import com.dhanantry.scapeandrunparasites.client.particle.ParticleSpawner;
 import com.dhanantry.scapeandrunparasites.client.particle.SRPEnumParticle;
 import com.dhanantry.scapeandrunparasites.entity.ai.misc.EntityParasiteBase;
-import com.dhanantry.scapeandrunparasites.entity.monster.derived.EntityHeblu;
-import com.dhanantry.scapeandrunparasites.init.SRPItems;
-import com.dhanantry.scapeandrunparasites.init.SRPSounds;
 import com.dhanantry.scapeandrunparasites.network.SRPPacketParticle;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -56,11 +53,13 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         private static final int DAMAGE_INTERVAL = 20; // 1秒一次
         private static final float DAMAGE_PERCENT = 0.1F; // 10%最大生命值
 
-        public int transformProgress = 0;            // 0 = 空闲, 1 ~ 80 = 转换中
+        public int transformProgress = 0;            // 0 = 空闲, 1 ~ durationTicks = 转换中
         private ItemStack originalItem = ItemStack.EMPTY;
         private ItemStack targetItem = ItemStack.EMPTY;
-        private int bloodCostPerTick = 12;  // 12 mb/tick，因为浮点不好处理，我们用整数，12*80=960，最后额外扣40
+        private yc.ycqin.doth.common.recipe.AltarRecipe currentRecipe = null; // 当前执行的配方
+        private int bloodCostPerTick = 12;  // 每 tick 扣血量（整数），余数在完成时扣除
         private int totalBloodCost = 1000;
+        private int durationTicks = 80;     // 当前配方总耗时（tick）
 
         private static Fluid getBloodFluid() {
             return FluidRegistry.getFluid("blood");
@@ -72,7 +71,7 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         return activeVictims;
     }
 
-    private FluidTank tank = new FluidTank(20000) {
+    private FluidTank tank = new FluidTank(yc.ycqin.doth.common.recipe.AltarRecipeManager.tankCapacity) {
             @Override
             protected void onContentsChanged() {
                super.onContentsChanged();
@@ -92,7 +91,7 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
            return tank;
         }
 
-    private final ItemStackHandler inventory = new ItemStackHandler(1) {
+    private final ItemStackHandler inventory = new ItemStackHandler(6) {
         @Override
         protected void onContentsChanged(int slot) {
             super.onContentsChanged(slot);
@@ -103,23 +102,39 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         public boolean isItemValid(int slot, @Nonnull ItemStack stack) {
             return true; // 允许任意物品放入
         }
+        @Override
+        public int getSlotLimit(int slot) {
+            return Math.max(1, yc.ycqin.doth.common.recipe.AltarRecipeManager.maxItemsPerSlot); // 每种物品可放多个
+        }
     };
 
-    // 转换配方 (物品名 -> 输出物品)
-    private static final Map<String, ItemStack> TRANSFORM_MAP = new HashMap<>();
-    private static final Map<String, Integer> BLOOD_COST_MAP = new HashMap<>();
-    static {
-        TRANSFORM_MAP.put("minecraft:clock", new ItemStack(SRPItems.itemEVClock, 1));
-        BLOOD_COST_MAP.put("minecraft:clock", 1000);
-        TRANSFORM_MAP.put("minecraft:book", new ItemStack(SRPItems.bookofvengeance, 1));
-        BLOOD_COST_MAP.put("minecraft:book", 1000);
-    }
+    // 配方由配置文件 config/doth_altar_recipes.json 提供（AltarRecipeManager）
 
 
 
     @Override
         public void update() {
             if (world == null) return;
+
+            // 客户端：只做粒子表现。逻辑全部在服务端执行，
+            // 否则双端各跑一遍转换会导致重复产出（假物品）
+            if (world.isRemote) {
+                spawnAltarParticles();
+                if (transformProgress > 0) {
+                    spawnTransformParticles(transformProgress);
+                }
+                if (world.getTotalWorldTime() % DAMAGE_INTERVAL == 0) {
+                    for (int id : activeVictims) {
+                        Entity e = world.getEntityByID(id);
+                        if (e instanceof EntityLivingBase) {
+                            spawnBloodParticles((EntityLivingBase) e);
+                        }
+                    }
+                }
+                return;
+            }
+
+            // ===== 以下全部为服务端逻辑 =====
             BlockPos center = getPos();
             // 检测祭坛周围 5x5x5 范围内的生物（不含玩家和寄生虫）
             AxisAlignedBB aabb = new AxisAlignedBB(center).grow(10, 5, 10);
@@ -162,24 +177,14 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
                         entity.maxHurtTime = 10;
                         entity.hurtTime = entity.maxHurtTime;
                     }
-                    // 产生血浆粒子（客户端渲染）
-                    if (world.isRemote) {
-                        spawnBloodParticles(entity);
-                    }
                 }
             }
 
             updateActiveVictims();
 
-        if (transformProgress > 0) {
-            updateTransform();
-        }
-        if (world.getTotalWorldTime() % 20 == 0) {
-            tryTransform();
-        }
-            // 客户端粒子效果（祭坛自身）
-            if (world.isRemote) {
-                spawnAltarParticles();
+            // 合成改为手动触发：空手右键祭坛检测并开启（见 tryStartTransform），不再自动开始
+            if (transformProgress > 0) {
+                updateTransform();
             }
         }
 
@@ -279,43 +284,63 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         // 每 tick 播放粒子
         spawnTransformParticles(transformProgress);
 
-        if (transformProgress >= 80) {
+        if (transformProgress >= durationTicks) {
             // 完成转换
             finishTransform();
         }
     }
 
-    private void startTransform(ItemStack input, ItemStack output, int totalCost) {
-        this.originalItem = input.copy();
-        this.targetItem = output.copy();
+    private void startTransform(yc.ycqin.doth.common.recipe.AltarRecipe recipe) {
+        this.currentRecipe = recipe;
+        this.originalItem = ItemStack.EMPTY;
+        this.targetItem = recipe.getOutput().copy();
         this.transformProgress = 1;
-        this.totalBloodCost = totalCost;
-        this.bloodCostPerTick = totalCost / 80; // 12
-        // 注意：最后一次 tick 会扣除剩余血液，但为了精确，我们可以在完成时一次性扣除整数差额
-        // 为了简单，这里采用每 tick 固定扣 12，最后额外扣 40 的逻辑已经在 finishTransform 中处理
+        this.totalBloodCost = recipe.bloodCost;
+        this.durationTicks = Math.max(1, recipe.durationTicks);
+        this.bloodCostPerTick = totalBloodCost / durationTicks; // 整数除法，余数在完成时扣
+        markDirty();
+        syncToTrackingClients();
     }
 
     private void finishTransform() {
-        // 扣除剩余的血液（因为 12*80=960，还差40）
-        FluidStack blood = tank.getFluid();
-        if (blood != null && blood.amount >= 40) {
-            blood.amount -= 40;
-            tank.setFluid(blood);
-        } else {
-            // 血液不足，取消
+        if (currentRecipe == null) {
             cancelTransform();
             return;
         }
 
-        // 执行转换
-        inventory.extractItem(0, 1, false);
-        inventory.insertItem(0, targetItem.copy(), false);
+        // 扣除剩余的血液（总成本 - 已扣部分）
+        int remainder = totalBloodCost - bloodCostPerTick * durationTicks;
+        FluidStack blood = tank.getFluid();
+        if (blood == null || blood.amount < remainder) {
+            // 血液不足，取消
+            cancelTransform();
+            return;
+        }
+        if (remainder > 0) {
+            blood.amount -= remainder;
+            tank.setFluid(blood);
+        }
+
+        // 消耗材料
+        yc.ycqin.doth.common.recipe.AltarRecipeManager.consumeInputs(inventory, currentRecipe);
+
+        // 产出物品（优先放入对应槽位/空格，放不下则掉落在祭坛上方）
+        ItemStack out = currentRecipe.getOutput().copy();
+        for (int i = 0; i < inventory.getSlots() && !out.isEmpty(); i++) {
+            out = inventory.insertItem(i, out, false);
+        }
+        if (!out.isEmpty() && world != null) {
+            net.minecraft.entity.item.EntityItem ei = new net.minecraft.entity.item.EntityItem(
+                    world, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, out);
+            world.spawnEntity(ei);
+        }
 
         // 播放完成特效
         spawnCompleteEffect();
 
         // 重置状态
         transformProgress = 0;
+        currentRecipe = null;
         originalItem = ItemStack.EMPTY;
         targetItem = ItemStack.EMPTY;
         markDirty();
@@ -324,6 +349,7 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
 
     private void cancelTransform() {
         transformProgress = 0;
+        currentRecipe = null;
         originalItem = ItemStack.EMPTY;
         targetItem = ItemStack.EMPTY;
         // 可选：返还物品？不返还，直接清空转换标记
@@ -336,7 +362,7 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         double centerX = pos.getX() + 0.5;
         double centerY = pos.getY() + 1.0;
         double centerZ = pos.getZ() + 0.5;
-        float t = progress / 80.0f;
+        float t = progress / (float) Math.max(1, durationTicks);
         int count = 5 + (int)(progress * 0.2);
         for (int i = 0; i < count; i++) {
             double angle = (world.getTotalWorldTime() + i) * 0.2;
@@ -363,19 +389,41 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         }
     }
 
-    private void tryTransform() {
-        if (transformProgress > 0) return; // 已经在转换中
-        ItemStack input = inventory.getStackInSlot(0);
-        if (input.isEmpty()) return;
-        String key = input.getItem().getRegistryName().toString();
-        if (!TRANSFORM_MAP.containsKey(key)) return;
-        int cost = BLOOD_COST_MAP.getOrDefault(key, 0);
-        if (cost <= 0) return;
+    /**
+     * 空手右键触发：检测材料是否满足配方，满足且血液足够则开始转换。
+     * 只在服务端调用（由 BlockAltarController 转发）。
+     */
+    public boolean tryStartTransform(EntityPlayer player) {
+        if (transformProgress > 0) {
+            if (player != null) {
+                player.sendMessage(new TextComponentString(net.minecraft.util.text.TextFormatting.YELLOW + "[祭坛] 转换进行中，请稍候"));
+            }
+            return false;
+        }
+
+        // 从配方管理器查找匹配配方（最多 6 种材料，每种可多个）
+        yc.ycqin.doth.common.recipe.AltarRecipe recipe = yc.ycqin.doth.common.recipe.AltarRecipeManager.findRecipe(inventory);
+        if (recipe == null) {
+            if (player != null) {
+                player.sendMessage(new TextComponentString(net.minecraft.util.text.TextFormatting.RED + "[祭坛] 当前材料不满足任何配方"));
+            }
+            return false;
+        }
+
         FluidStack blood = tank.getFluid();
-        if (blood == null || blood.amount < cost) return;
+        if (blood == null || blood.amount < recipe.bloodCost) {
+            if (player != null) {
+                player.sendMessage(new TextComponentString(net.minecraft.util.text.TextFormatting.RED + "[祭坛] 血液不足，需要 " + recipe.bloodCost + " mb"));
+            }
+            return false;
+        }
 
         // 启动转换（不立即扣除血液，而是每 tick 扣）
-        startTransform(input, TRANSFORM_MAP.get(key), cost);
+        startTransform(recipe);
+        if (player != null) {
+            player.sendMessage(new TextComponentString(net.minecraft.util.text.TextFormatting.GREEN + "[祭坛] 开始转换！"));
+        }
+        return true;
     }
 
     // Capability 提供
@@ -443,6 +491,7 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         tag.setTag("Inventory", inventory.serializeNBT());
         int[] ids = activeVictims.stream().mapToInt(i -> i).toArray();
         tag.setIntArray("Victims", ids);
+        tag.setInteger("TransformProgress", transformProgress); // 同步转换进度，供客户端渲染
     }
 
     private void readFromSyncNBT(NBTTagCompound tag) {
@@ -451,6 +500,9 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         int[] ids = tag.getIntArray("Victims");
         activeVictims.clear();
         for (int id : ids) activeVictims.add(id);
+        if (tag.hasKey("TransformProgress")) {
+            transformProgress = tag.getInteger("TransformProgress");
+        }
     }
 
     private void syncToTrackingClients() {

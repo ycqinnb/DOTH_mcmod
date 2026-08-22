@@ -47,6 +47,8 @@ key.toggle_shadow_kl=切换踏虚体虚影
 key.neuro_link=神经链接
 key.kirin_skill=麒麟法阵
 key.heblu_lb=集束星弹（shift发射允许索敌创造）
+key.doth.kirinslash=麒麟次元斩
+key.doth.filter=客户端开关滤镜
 key.descend=下降(骑乘飞行寄生虫时有用)
 key.droptears=掉小珍珠了
 key.pose_menu=打开动作GUI
@@ -70,3 +72,13 @@ spell.doth:ice_magic_pro.desc=释放12个冰晶，精准攻击目标
 
 
 
+
+# (Latch)
+key.doth.latch=寄染索
+
+
+# (SRP 世界选择-炎热星球，由 MixinGuiSRPWorldSettings 补回)
+gui.srparasites.worldsettings.star.warm=炎热星球
+gui.srparasites.worldsettings.tooltip.star.warm.1=更炽热的恒星环境。
+gui.srparasites.worldsettings.tooltip.star.warm.2=干燥炎热的生态占主导。
+gui.srparasites.worldsettings.tooltip.star.warm.3=海平面降低，大片水域干涸。

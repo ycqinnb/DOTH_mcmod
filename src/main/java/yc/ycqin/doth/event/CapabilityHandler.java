@@ -22,6 +22,7 @@ import yc.ycqin.doth.common.MoBend.CapabilityPose;
 import yc.ycqin.doth.common.capability.CapabilityNeuroLink;
 import yc.ycqin.doth.common.capability.CapabilityShadow;
 import yc.ycqin.doth.common.capability.PlayerPuller;
+import yc.ycqin.doth.common.entity.LatchCapabilityHandler;
 
 @Mod.EventBusSubscriber(modid = DOTHMod.MODID)
 public class CapabilityHandler {
@@ -113,5 +114,11 @@ public class CapabilityHandler {
     public static void attachShadowCapabilities(AttachCapabilitiesEvent<Entity> event) {
         CapabilityShadow.attachCapability(event);
         CapabilityPose.attachCapability(event);
+        LatchCapabilityHandler.attachCapability(event);
+    }
+
+    @SubscribeEvent
+    public static void onLatchPlayerClone(PlayerEvent.Clone event) {
+        LatchCapabilityHandler.onPlayerClone(event);
     }
 }

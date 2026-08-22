@@ -31,6 +31,7 @@ import yc.ycqin.doth.client.render.ShadowKirinRenderer;
 import yc.ycqin.doth.client.render.item.CosmicItemRender;
 import yc.ycqin.doth.client.render.shader.CosmicShaderHelper;
 import yc.ycqin.doth.common.capability.CapabilityShadow;
+import yc.ycqin.doth.common.entity.EntityLatchDOTH;
 import yc.ycqin.doth.config.ModConfig;
 
 import java.nio.FloatBuffer;
@@ -148,7 +149,7 @@ public class ClientEvent {
         boolean emptyHand = player.getHeldItemMainhand().isEmpty();
         RayTraceResult rayTrace = mc.objectMouseOver;
         boolean targetingParasite = rayTrace != null && rayTrace.typeOfHit == RayTraceResult.Type.ENTITY
-                && rayTrace.entityHit instanceof EntityParasiteBase;
+                && rayTrace.entityHit instanceof EntityParasiteBase && !(rayTrace.entityHit instanceof EntityLatchDOTH);
         IPlayerModelParts parts = player.getCapability(CapabilityHandler.PLAYER_MODEL_PARTS, null);
         boolean isIn = parts != null && parts.useMonsterParts();
         if (emptyHand && targetingParasite &&isIn) {

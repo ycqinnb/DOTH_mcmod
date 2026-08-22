@@ -12,6 +12,7 @@ import net.minecraft.util.SoundEvent;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -21,10 +22,12 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import yc.ycqin.doth.DOTHMod;
 import yc.ycqin.doth.IPlayerShadow;
 import yc.ycqin.doth.client.DOTHKeyBind;
+import yc.ycqin.doth.client.FilterClient;
 import yc.ycqin.doth.client.gui.GuiPoseSelector;
 import yc.ycqin.doth.common.Iplayer.IRideableParasite;
 import yc.ycqin.doth.common.capability.CapabilityShadow;
 import yc.ycqin.doth.network.*;
+import yc.ycqin.doth.common.entity.*;
 
 @Mod.EventBusSubscriber(value = Side.CLIENT, modid = DOTHMod.MODID)
 @SideOnly(Side.CLIENT)
@@ -32,8 +35,7 @@ public class KeyInputHandler {
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
-            if (DOTHKeyBind.TOGGLE_MONSTER_PARTS.isPressed()) {
-                System.out.println("[KeyInputHandler] Key pressed!");
+            if (!yc.ycqin.doth.config.SRPCompatConfig.enabled && DOTHKeyBind.TOGGLE_MONSTER_PARTS.isPressed()) {
                 NetworkHandler.INSTANCE.sendToServer(new CPacketToggleMonsterParts());
             }
             if (DOTHKeyBind.SHOOT_WORM.isPressed()) {
@@ -87,8 +89,29 @@ public class KeyInputHandler {
             if (DOTHKeyBind.KEY_FLESH_PARTICLE.isPressed()) {
                 NetworkHandler.INSTANCE.sendToServer(new CPacketSpawnFleshParticle());
             }
+            // 寄染索：发射/收回（srpc 兼容模式关闭时可用）
+            if (!yc.ycqin.doth.config.SRPCompatConfig.enabled && DOTHKeyBind.LATCH_DOTH.isPressed()) {
+                boolean sneaking = Minecraft.getMinecraft().gameSettings.keyBindSneak.isKeyDown();
+                Entity pointed = getTargetFromCrosshair(Minecraft.getMinecraft(), Minecraft.getMinecraft().player);
+                int pointedId = (pointed instanceof EntityLivingBase) ? pointed.getEntityId() : -1;
+                NetworkHandler.INSTANCE.sendToServer(new CPacketLatchDOTH(sneaking, pointedId));
+            }
             if (DOTHKeyBind.DRAGON_SLASH.isPressed()) {
                 handleDragonSlash();
+            }
+            // 麒麟次元斩：永远准心瞄准；按住 shift 允许锁定任意目标（含寄生兽/创造），无目标则沿准心放扇形斩
+            if (DOTHKeyBind.KirinSlash.isPressed()) {
+                boolean allowAny = Minecraft.getMinecraft().gameSettings.keyBindSneak.isKeyDown();
+                NetworkHandler.INSTANCE.sendToServer(new CPacketKirinSlashRelease(
+                        allowAny, yc.ycqin.doth.client.KirinSlashClient.getDamage(),
+                        yc.ycqin.doth.client.KirinSlashClient.getCount()));
+            }
+            // 客户端冷暖滤镜：循环 关闭 → 寒冷 → 炎热 → 关闭（/dothfilter 调参）
+            if (DOTHKeyBind.Filter.isPressed()) {
+                FilterClient.toggleMode();
+                Minecraft.getMinecraft().player.sendMessage(new TextComponentString(
+                        "§b[滤镜]§r 模式 → " + FilterClient.getModeName()
+                                + "（/dothfilter intensity/color 可调参数）"));
             }
             if (DOTHKeyBind.KIRIN_SKILL.isPressed()) {
                 EntityPlayerSP player = Minecraft.getMinecraft().player;
@@ -139,6 +162,8 @@ public class KeyInputHandler {
     @SubscribeEvent
     public static void onRideKeyEvent(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        // srpc 兼容模式：禁用骑乘飞行/下降按键（跳跃上升 + 下降键）
+        if (yc.ycqin.doth.config.SRPCompatConfig.enabled) return;
 
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayer player = mc.player;

@@ -19,7 +19,9 @@ import yc.ycqin.doth.DOTHMod;
 import yc.ycqin.doth.client.render.RenderAltarController;
 import yc.ycqin.doth.client.render.RenderCushion;
 import yc.ycqin.doth.client.render.RenderIceMagicPro;
+import yc.ycqin.doth.client.render.RenderLatchDOTH;
 import yc.ycqin.doth.client.render.RenderWormProjectile;
+import yc.ycqin.doth.common.entity.EntityLatchDOTH;
 import yc.ycqin.doth.client.render.block.CosmicBlockTESR;
 import yc.ycqin.doth.common.block.TileEntityCosmic;
 import yc.ycqin.doth.common.entity.tileEntity.TileEntityAltarController;
@@ -46,6 +48,12 @@ public class EntityRegister {
                 .name(DOTHMod.MODID + ".cushion")
                 .tracker(64, 3, true)
                 .build());
+        event.getRegistry().register(EntityEntryBuilder.create()
+                .entity(EntityLatchDOTH.class)
+                .id(new ResourceLocation(DOTHMod.MODID, "latch"), 7)
+                .name(DOTHMod.MODID + ".latch")
+                .tracker(128, 5, true)
+                .build());
 
     }
 
@@ -63,6 +71,7 @@ public class EntityRegister {
 
         RenderingRegistry.registerEntityRenderingHandler(EntityIceMagicPro.class, RenderIceMagicPro::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityCushion.class, RenderCushion::new);
+        RenderingRegistry.registerEntityRenderingHandler(EntityLatchDOTH.class, RenderLatchDOTH::new);
     }
 
 

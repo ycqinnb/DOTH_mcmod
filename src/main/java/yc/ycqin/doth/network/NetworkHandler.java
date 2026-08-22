@@ -47,5 +47,9 @@ public class NetworkHandler {
         INSTANCE.registerMessage(SPacketDragonSlash.Handler.class, SPacketDragonSlash.class, id++, Side.CLIENT);
         INSTANCE.registerMessage(CPacketDragonSlash.Handler.class, CPacketDragonSlash.class, id++, Side.SERVER);
         INSTANCE.registerMessage(SPacketKillNumber.Handler.class, SPacketKillNumber.class, id++, Side.CLIENT);
+        INSTANCE.registerMessage(CPacketLatchDOTH.Handler.class, CPacketLatchDOTH.class, id++, Side.SERVER);
+        INSTANCE.registerMessage(SPacketLatchTrackDOTH.Handler.class, SPacketLatchTrackDOTH.class, id++, Side.CLIENT);
+        INSTANCE.registerMessage(CPacketAltarEditor.Handler.class, CPacketAltarEditor.class, id++, Side.SERVER);
+        INSTANCE.registerMessage(CPacketKirinSlashRelease.Handler.class, CPacketKirinSlashRelease.class, id++, Side.SERVER);
     }
 }
