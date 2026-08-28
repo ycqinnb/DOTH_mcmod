@@ -1,13 +1,11 @@
 package yc.ycqin.doth;
 
-import net.minecraft.init.Blocks;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Mod.EventHandler;
 import net.minecraftforge.fml.common.SidedProxy;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
-import org.apache.logging.log4j.Logger;
 import yc.ycqin.doth.proxy.CommonProxy;
 
 import java.util.concurrent.Executors;
@@ -18,7 +16,7 @@ public class DOTHMod
 {
     public static final String MODID = "doth";
     public static final String NAME = "Diary-Of-The-Hive";
-    public static final String VERSION = "1.2.4";
+    public static final String VERSION = "1.2.5";
 
     public static ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 

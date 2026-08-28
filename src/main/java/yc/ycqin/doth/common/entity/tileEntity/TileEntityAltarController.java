@@ -5,6 +5,11 @@ import com.dhanantry.scapeandrunparasites.client.particle.ParticleSpawner;
 import com.dhanantry.scapeandrunparasites.client.particle.SRPEnumParticle;
 import com.dhanantry.scapeandrunparasites.entity.ai.misc.EntityParasiteBase;
 import com.dhanantry.scapeandrunparasites.network.SRPPacketParticle;
+import com.srpcotesia.capability.CapabilityParasitePlayer;
+import com.srpcotesia.capability.ParasitePlayer;
+import com.srpcotesia.entity.parasites.EntityVodo;
+import com.srpcotesia.SRPCNetwork;
+import com.srpcotesia.network.HideTogglePacket;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -37,7 +42,12 @@ import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.ItemStackHandler;
 import yc.ycqin.doth.DOTHMod;
+import yc.ycqin.doth.IPlayerModelParts;
+import yc.ycqin.doth.common.entity.LatchCapabilityHandler;
 import yc.ycqin.doth.common.skill.KirinSkillHelper;
+import yc.ycqin.doth.event.CapabilityHandler;
+import yc.ycqin.doth.network.NetworkHandler;
+import yc.ycqin.doth.network.SPacketSyncMonsterParts;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -61,6 +71,11 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         private int totalBloodCost = 1000;
         private int durationTicks = 80;     // 当前配方总耗时（tick）
 
+        // ===== EntityVodo 献祭（srpc 兼容）：绿色光柱 + 献祭完成后解除伪装 =====
+        private int vodoVictimId = -1;        // 正在被献祭的 EntityVodo 实体 ID
+        private int vodoTargetPlayerId = -1;  // 目标 srpc 感染玩家实体 ID
+        private static final double VODO_PLAYER_RANGE = 24.0D; // 检测感染玩家的范围（方块）
+
         private static Fluid getBloodFluid() {
             return FluidRegistry.getFluid("blood");
         }
@@ -69,6 +84,14 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         }
     public Set<Integer> getActiveVictims() {
         return activeVictims;
+    }
+
+    public int getVodoVictimId() {
+        return vodoVictimId;
+    }
+
+    public int getVodoTargetPlayerId() {
+        return vodoTargetPlayerId;
     }
 
     private FluidTank tank = new FluidTank(yc.ycqin.doth.common.recipe.AltarRecipeManager.tankCapacity) {
@@ -169,6 +192,10 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
                     if (newHealth <= 0 || Float.isNaN(newHealth) || Float.isInfinite(newHealth)){
                         if (entity.deathTime != 0) return;
                         KirinSkillHelper.nbSetHealth(entity, newHealth);
+                        // 若正在被献祭的是 EntityVodo，视为献祭完成：解除目标玩家伪装
+                        if (entity.getEntityId() == vodoVictimId && entity instanceof EntityVodo) {
+                            onVodoSacrificed();
+                        }
                         // 立即增加血液（因为生物已经确定死亡）
                         addBlood(1000);
                     } else {
@@ -181,6 +208,9 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
             }
 
             updateActiveVictims();
+
+            // EntityVodo 献祭检测（触发绿色光柱，献祭完成后解除伪装）
+            updateVodoDetection();
 
             // 合成改为手动触发：空手右键祭坛检测并开启（见 tryStartTransform），不再自动开始
             if (transformProgress > 0) {
@@ -260,6 +290,153 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
             activeVictims.addAll(newVictims);
             markDirty();
             syncToTrackingClients();
+        }
+    }
+
+    // ==================== EntityVodo 献祭（srpc 兼容） ====================
+
+    /**
+     * 每 tick 检测：若正在被献祭的生物是 EntityVodo，且附近存在 srpc 感染玩家
+     * （被寄生的玩家 / 漫游者），则记录目标并同步给客户端渲染绿色光柱。
+     */
+    private void updateVodoDetection() {
+        int oldVictim = vodoVictimId;
+        int oldTarget = vodoTargetPlayerId;
+
+        // 清理失效记录：Vodo 已死 / 已献祭完成 / 离开范围
+        if (vodoVictimId >= 0) {
+            Entity e = world.getEntityByID(vodoVictimId);
+            if (!(e instanceof EntityVodo) || !e.isEntityAlive()
+                    || ((EntityVodo) e).getHealth() <= 0.0F
+                    || !victimTicks.containsKey(vodoVictimId)) {
+                vodoVictimId = -1;
+                vodoTargetPlayerId = -1;
+            }
+        }
+
+        // 查找正在被献祭的 EntityVodo
+        if (vodoVictimId < 0) {
+            for (int id : victimTicks.keySet()) {
+                Entity e = world.getEntityByID(id);
+                if (e instanceof EntityVodo && e.isEntityAlive() && ((EntityVodo) e).getHealth() > 0.0F) {
+                    vodoVictimId = id;
+                    break;
+                }
+            }
+        }
+
+        // 查找 / 校验目标 srpc 感染玩家
+        if (vodoVictimId >= 0) {
+            EntityPlayer target = getVodoTargetPlayer();
+            if (target == null || target.isDead || !isSrpcInfectedPlayer(target) || !isPlayerInRange(target)) {
+                vodoTargetPlayerId = -1;
+                EntityPlayer p = findSrpcInfectedPlayer();
+                if (p != null) {
+                    vodoTargetPlayerId = p.getEntityId();
+                }
+            }
+        } else {
+            vodoTargetPlayerId = -1;
+        }
+
+        // 状态变化时同步给客户端
+        if (vodoVictimId != oldVictim || vodoTargetPlayerId != oldTarget) {
+            markDirty();
+            syncToTrackingClients();
+        }
+    }
+
+    @Nullable
+    private EntityPlayer getVodoTargetPlayer() {
+        if (vodoTargetPlayerId < 0) return null;
+        Entity e = world.getEntityByID(vodoTargetPlayerId);
+        return e instanceof EntityPlayer ? (EntityPlayer) e : null;
+    }
+
+    /** 玩家是否为 srpc 感染玩家（被寄生的玩家 / 处于伪装（漫游者）状态） */
+    private boolean isSrpcInfectedPlayer(EntityPlayer player) {
+        ParasitePlayer pp = CapabilityParasitePlayer.get(player);
+        return pp != null && (pp.isParasite() || pp.isHiding());
+    }
+
+    /** 玩家是否在祭坛附近范围内 */
+    private boolean isPlayerInRange(EntityPlayer player) {
+        return player.getDistanceSq(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)
+                <= VODO_PLAYER_RANGE * VODO_PLAYER_RANGE;
+    }
+
+    /** 查找祭坛附近最近的 srpc 感染玩家 */
+    @Nullable
+    private EntityPlayer findSrpcInfectedPlayer() {
+        EntityPlayer best = null;
+        double bestDist = Double.MAX_VALUE;
+        AxisAlignedBB aabb = new AxisAlignedBB(pos).grow(VODO_PLAYER_RANGE, VODO_PLAYER_RANGE, VODO_PLAYER_RANGE);
+        List<EntityPlayer> players = world.getEntitiesWithinAABB(EntityPlayer.class, aabb);
+        for (EntityPlayer p : players) {
+            if (p == null || !p.isEntityAlive()) continue;
+            if (!isSrpcInfectedPlayer(p)) continue;
+            double d = p.getDistanceSq(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+            if (d < bestDist) {
+                bestDist = d;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * EntityVodo 被献祭完成：强制解除目标玩家的伪装（srpc setIsHiding(false)），
+     * 以及本 mod 的感染形态（setUseMonsterParts(false)）。
+     */
+    private void onVodoSacrificed() {
+        EntityPlayer target = getVodoTargetPlayer();
+        if (target == null) {
+            target = findSrpcInfectedPlayer();
+        }
+        forceUnhidePlayer(target);
+
+        // 清除 Vodo 记录，停止光柱
+        vodoVictimId = -1;
+        vodoTargetPlayerId = -1;
+        markDirty();
+        syncToTrackingClients();
+    }
+
+    /** 强制解除玩家伪装（srpc + 本 mod） */
+    private void forceUnhidePlayer(EntityPlayer player) {
+        if (player == null) return;
+
+        // 1) 解除 srpc 伪装：对齐原版 O 键 / latch 释放的 hide 切换逻辑
+        //    setIsHiding(false) + setHideCooldown(20) + 发 HideTogglePacket 同步（客户端收到后播放解除特效）
+        ParasitePlayer pp = CapabilityParasitePlayer.get(player);
+        if (pp != null && pp.isHiding()) {
+            pp.setIsHiding(false);
+            pp.setHideCooldown(20);
+            SRPCNetwork.PACKET_HANDLER.sendToAllTracking(
+                    new HideTogglePacket(player.getEntityId(), false), player);
+            if (player instanceof EntityPlayerMP) {
+                SRPCNetwork.PACKET_HANDLER.sendTo(
+                        new HideTogglePacket(player.getEntityId(), false), (EntityPlayerMP) player);
+            }
+        }
+
+        // 2) 解除本 mod 感染形态（怪物部件），并同步给所有客户端（不能只改服务端 capability）
+        IPlayerModelParts parts = player.getCapability(CapabilityHandler.PLAYER_MODEL_PARTS, null);
+        if (parts != null && parts.useMonsterParts()) {
+            parts.setUseMonsterParts(false);
+            SPacketSyncMonsterParts packet = new SPacketSyncMonsterParts(player.getEntityId(), false);
+            for (Entity other : player.world.playerEntities) {
+                if (other instanceof EntityPlayerMP) {
+                    NetworkHandler.INSTANCE.sendTo(packet, (EntityPlayerMP) other);
+                }
+            }
+        }
+
+        // 3) 一并解除本 mod 寄染索玩家的隐藏状态（若存在）
+        yc.ycqin.doth.common.entity.ILatchParasitePlayer latch = LatchCapabilityHandler.get(player);
+        if (latch != null && latch.isHiding()) {
+            latch.setIsHiding(false);
+            latch.setHideCooldown(0);
         }
     }
 
@@ -492,6 +669,8 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         int[] ids = activeVictims.stream().mapToInt(i -> i).toArray();
         tag.setIntArray("Victims", ids);
         tag.setInteger("TransformProgress", transformProgress); // 同步转换进度，供客户端渲染
+        tag.setInteger("VodoVictimId", vodoVictimId);
+        tag.setInteger("VodoTargetPlayerId", vodoTargetPlayerId);
     }
 
     private void readFromSyncNBT(NBTTagCompound tag) {
@@ -503,6 +682,8 @@ public class TileEntityAltarController extends TileEntity implements ITickable {
         if (tag.hasKey("TransformProgress")) {
             transformProgress = tag.getInteger("TransformProgress");
         }
+        vodoVictimId = tag.hasKey("VodoVictimId") ? tag.getInteger("VodoVictimId") : -1;
+        vodoTargetPlayerId = tag.hasKey("VodoTargetPlayerId") ? tag.getInteger("VodoTargetPlayerId") : -1;
     }
 
     private void syncToTrackingClients() {

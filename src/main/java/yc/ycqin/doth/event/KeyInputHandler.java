@@ -35,7 +35,7 @@ public class KeyInputHandler {
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
-            if (!yc.ycqin.doth.config.SRPCompatConfig.enabled && DOTHKeyBind.TOGGLE_MONSTER_PARTS.isPressed()) {
+            if (DOTHKeyBind.TOGGLE_MONSTER_PARTS.isPressed()) {
                 NetworkHandler.INSTANCE.sendToServer(new CPacketToggleMonsterParts());
             }
             if (DOTHKeyBind.SHOOT_WORM.isPressed()) {

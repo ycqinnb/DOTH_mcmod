@@ -31,13 +31,14 @@ public class ItemDoth extends Item {
 
     @Override
     public boolean onLeftClickEntity(ItemStack stack, EntityPlayer player, Entity entity) {
+        if (player.world.isRemote) return true;
             NBTTagCompound tag = entity.getEntityData();
             if (tag.hasKey("alter_void")){
                 tag.removeTag("alter_void");
-                if (!player.world.isRemote) player.sendMessage(new TextComponentString(TextFormatting.YELLOW+"该生物将"+TextFormatting.RED+"会"+TextFormatting.YELLOW+"受祭坛影响"));
+                player.sendMessage(new TextComponentString(TextFormatting.YELLOW+"该生物将"+TextFormatting.RED+"会"+TextFormatting.YELLOW+"受祭坛影响"));
             } else {
                 tag.setBoolean("alter_void", true);
-                if (!player.world.isRemote) player.sendMessage(new TextComponentString(TextFormatting.YELLOW+"该生物将"+TextFormatting.RED+"不会"+TextFormatting.YELLOW+"受祭坛影响"));
+                player.sendMessage(new TextComponentString(TextFormatting.YELLOW+"该生物将"+TextFormatting.RED+"不会"+TextFormatting.YELLOW+"受祭坛影响"));
             }
         return true;
     }

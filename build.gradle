@@ -28,7 +28,7 @@ apply plugin: 'eclipse'
 apply plugin: 'org.spongepowered.mixin'
 apply plugin: 'maven-publish'
 
-version = '1.2.4'
+version = '1.2.5'
 group = 'yc.ycqin.doth' // http://maven.apache.org/guides/mini/guide-naming-conventions.html
 archivesBaseName = 'Diary-Of-The-Hive'
 
@@ -81,7 +81,6 @@ dependencies {
     // JEI（仅编译期依赖，运行时由 JEI 提供；无 JEI 时本 mod 的 JEI 插件不会被加载）
     compileOnly files('libs/jei_1.12.2-4.13.1.225.jar')
     compile deobf(files('libs/SRP1108.jar'))
-    implementation fg.deobf("curse.maven:srp-addon-cotesia-glomerata-971348:6629686")
     compile deobf(files('libs/tc.jar'))
     compile deobf(files('libs/hbm.jar'))
     compile deobf(files('libs/MoBends.jar'))
@@ -91,6 +90,7 @@ dependencies {
     compile deobf(files('libs/MO.jar'))
     compile deobf(files('libs/Parasiticbeast-V1.jar'))
     compile deobf(files('libs/史诗战斗.jar'))
+    compile deobf(files('libs/srpc.jar'))
     // You may put jars on which you depend on in ./libs or you may define them like so..
     // compile "some.group:artifact:version:classifier"
     // compile "some.group:artifact:version"
@@ -149,4 +149,3 @@ publishing {
 
 [compileJava, compileTestJava]
         *.options*.encoding = 'UTF-8'
-

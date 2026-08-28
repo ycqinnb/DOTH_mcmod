@@ -1,0 +1,7 @@
+{
+    "variants": {
+        "axis=y": { "model": "doth:pale_log" },
+        "axis=z": { "model": "doth:pale_log", "x": 90 },
+        "axis=x": { "model": "doth:pale_log", "x": 90, "y": 90 }
+    }
+}

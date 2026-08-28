@@ -182,6 +182,9 @@ public class RenderAltarController extends TileEntitySpecialRenderer<TileEntityA
             }
         }
 
+        // EntityVodo 献祭：绿色光柱（Vodo↔玩家直连 + 两端向外辐射）
+        renderVodoBeams(te, x, y, z, partialTicks);
+
         GlStateManager.enableLighting();
         GlStateManager.enableCull();
         GlStateManager.popMatrix();
@@ -451,6 +454,182 @@ public class RenderAltarController extends TileEntitySpecialRenderer<TileEntityA
         double y = entity.prevPosY + (entity.posY - entity.prevPosY) * partialTicks + entity.height * 0.5;
         double z = entity.prevPosZ + (entity.posZ - entity.prevPosZ) * partialTicks;
         return new Vec3d(x, y, z);
+    }
+
+    // ==================== EntityVodo 献祭：绿色光柱（GL 直接连接 + 端点向外辐射） ====================
+
+    // 绿色（明亮草绿，中心亮、边缘淡）
+    private static final float VODO_R = 0.30F;
+    private static final float VODO_G = 0.95F;
+    private static final float VODO_B = 0.42F;
+    private static final float VODO_ER = 0.22F;
+    private static final float VODO_EG = 0.80F;
+    private static final float VODO_EB = 0.32F;
+
+    /** 祭坛上方辐射光柱的中心高度（格，相对祭坛方块中心） */
+    private static final double ALTAR_RAY_HEIGHT = 1.6;
+
+    private void renderVodoBeams(TileEntityAltarController te, double x, double y, double z, float partialTicks) {
+        World world = te.getWorld();
+        if (world == null) return;
+        Minecraft mc = Minecraft.getMinecraft();
+
+        int vodoId = te.getVodoVictimId();
+        int targetId = te.getVodoTargetPlayerId();
+        if (vodoId < 0 || targetId < 0) return;
+
+        Entity vodo = world.getEntityByID(vodoId);
+        Entity target = world.getEntityByID(targetId);
+        if (!(vodo instanceof EntityLivingBase) || !vodo.isEntityAlive()) return;
+        if (!(target instanceof EntityLivingBase) || !target.isEntityAlive()) return;
+
+        double camX = mc.getRenderManager().viewerPosX;
+        double camY = mc.getRenderManager().viewerPosY;
+        double camZ = mc.getRenderManager().viewerPosZ;
+
+        // 当前 GL 矩阵原点 = 祭坛方块中心 (x+0.5, y, z+0.5)（相机相对坐标）
+        // 把 Vodo / 玩家换算成相对该原点的坐标
+        Vec3d v = getEntityPosition(vodo, partialTicks);
+        Vec3d p = getEntityPosition(target, partialTicks);
+        double vx = v.x - camX - (x + 0.5);
+        double vy = v.y - camY - y;
+        double vz = v.z - camZ - (z + 0.5);
+        double px = p.x - camX - (x + 0.5);
+        double py = p.y - camY - y;
+        double pz = p.z - camZ - (z + 0.5);
+
+        float time = world.getTotalWorldTime() + partialTicks;
+        float pulse = 0.85F + 0.15F * (float) Math.sin(time / 18.0);
+
+        GlStateManager.pushMatrix();
+        GlStateManager.disableTexture2D();
+        GlStateManager.disableLighting();
+        GlStateManager.disableDepth();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+        GlStateManager.disableCull();
+        GlStateManager.depthMask(false);
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+
+        // 1) 链接：Vodo → 祭坛辐射中央 → 玩家（两段绿色光柱）
+        double cx = 0.0;
+        double cy = ALTAR_RAY_HEIGHT;
+        double cz = 0.0;
+        drawLinkBeam(vx, vy, vz, cx, cy, cz, pulse);
+        drawLinkBeam(cx, cy, cz, px, py, pz, pulse);
+
+        // 2) 祭坛辐射中央向外辐射绿色光柱（星辉魔法式掉落物光扇）
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(cx, cy, cz);
+        drawRadiatingRays(time, 0x10D0L);
+        GlStateManager.popMatrix();
+
+        GlStateManager.depthMask(true);
+        GlStateManager.shadeModel(GL11.GL_FLAT);
+        GlStateManager.enableCull();
+        GlStateManager.disableBlend();
+        GlStateManager.enableDepth();
+        GlStateManager.enableLighting();
+        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        GlStateManager.enableTexture2D();
+        GlStateManager.popMatrix();
+    }
+
+    /** 在 from → to 之间绘制一道绿色光柱（两个交叉垂直面，加法混合） */
+    private static void drawLinkBeam(double fx, double fy, double fz,
+                                     double tx, double ty, double tz, float alpha) {
+        double dx = tx - fx, dy = ty - fy, dz = tz - fz;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.01) return;
+        dx /= len; dy /= len; dz /= len;
+
+        // 任意一个与 dir 不平行的向量，叉积得到第一个垂直向量
+        double ax = Math.abs(dx) < 0.9 ? 1.0 : 0.0;
+        double ay = 0.0;
+        double az = Math.abs(dx) >= 0.9 ? 1.0 : 0.0;
+        double p1x = dy * az - dz * ay;
+        double p1y = dz * ax - dx * az;
+        double p1z = dx * ay - dy * ax;
+        double p1l = Math.sqrt(p1x * p1x + p1y * p1y + p1z * p1z);
+        if (p1l < 1e-6) return;
+        p1x /= p1l; p1y /= p1l; p1z /= p1l;
+        // 第二个垂直向量 = dir × p1
+        double p2x = dy * p1z - dz * p1y;
+        double p2y = dz * p1x - dx * p1z;
+        double p2z = dx * p1y - dy * p1x;
+
+        double w = 0.10; // 半宽
+
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buf = tess.getBuffer();
+        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        addBeamQuad(buf, fx, fy, fz, tx, ty, tz, p1x, p1y, p1z, w, alpha);
+        addBeamQuad(buf, fx, fy, fz, tx, ty, tz, p2x, p2y, p2z, w, alpha);
+        tess.draw();
+    }
+
+    private static void addBeamQuad(BufferBuilder buf,
+                                    double fx, double fy, double fz,
+                                    double tx, double ty, double tz,
+                                    double px, double py, double pz, double w, float alpha) {
+        buf.pos(fx - px * w, fy - py * w, fz - pz * w).color(VODO_R, VODO_G, VODO_B, alpha).endVertex();
+        buf.pos(fx + px * w, fy + py * w, fz + pz * w).color(VODO_R, VODO_G, VODO_B, alpha).endVertex();
+        buf.pos(tx + px * w, ty + py * w, tz + pz * w).color(VODO_ER, VODO_EG, VODO_EB, alpha * 0.6F).endVertex();
+        buf.pos(tx - px * w, ty - py * w, tz - pz * w).color(VODO_ER, VODO_EG, VODO_EB, alpha * 0.6F).endVertex();
+    }
+
+    /**
+     * 星辉魔法式掉落物光扇：中心点向随机方向射出细小三角光扇。
+     * 参考 AstralSorcery renderLightRayFan(count=15, minScale=16, scale=12)：
+     * 每次 6 次随机旋转（XYZXYZ）+ 最后 Z 旋转随时间缓慢转，
+     * 每个光扇沿 +Y 方向射出，长度 fa≈0.27~1.33 格、宽 f4≈0.05~0.16 格。
+     */
+    private static void drawRadiatingRays(float time, long seed) {
+        Random rand = new Random(seed);
+        int count = 15;
+        float f1 = time / 400.0F;
+        float f2 = 0.0F;
+        // minScale=16, scale=12 => Math.min(16, 120)=16；fa/f4 除以 30/(16/10)=18.75
+        float divisor = 30.0F / (Math.min(16, 10 * 12) / 10.0F);
+
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buf = tess.getBuffer();
+        buf.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
+
+        for (int i = 0; i < count; i++) {
+            GlStateManager.pushMatrix();
+            GlStateManager.rotate(rand.nextFloat() * 360.0F, 1.0F, 0.0F, 0.0F);
+            GlStateManager.rotate(rand.nextFloat() * 360.0F, 0.0F, 1.0F, 0.0F);
+            GlStateManager.rotate(rand.nextFloat() * 360.0F, 0.0F, 0.0F, 1.0F);
+            GlStateManager.rotate(rand.nextFloat() * 360.0F, 1.0F, 0.0F, 0.0F);
+            GlStateManager.rotate(rand.nextFloat() * 360.0F, 0.0F, 1.0F, 0.0F);
+            GlStateManager.rotate(rand.nextFloat() * 360.0F + f1 * 360.0F, 0.0F, 0.0F, 1.0F);
+
+            float fa = rand.nextFloat() * 20.0F + 5.0F + f2 * 10.0F;
+            float f4 = rand.nextFloat() * 2.0F + 1.0F + f2 * 2.0F;
+            fa /= divisor;
+            f4 /= divisor;
+
+            float ax = -0.7F * f4, ay = fa, az = -0.5F * f4;
+            float bx = 0.7F * f4, by = fa, bz = -0.5F * f4;
+            float cx = 0.0F, cy = fa, cz = 1.0F * f4;
+
+            // 三角扇：中心 → A → B → C（3 个三角形）
+            buf.pos(0, 0, 0).color(VODO_R, VODO_G, VODO_B, 1.0F).endVertex();
+            buf.pos(ax, ay, az).color(VODO_ER, VODO_EG, VODO_EB, 0.0F).endVertex();
+            buf.pos(bx, by, bz).color(VODO_ER, VODO_EG, VODO_EB, 0.0F).endVertex();
+
+            buf.pos(0, 0, 0).color(VODO_R, VODO_G, VODO_B, 1.0F).endVertex();
+            buf.pos(bx, by, bz).color(VODO_ER, VODO_EG, VODO_EB, 0.0F).endVertex();
+            buf.pos(cx, cy, cz).color(VODO_ER, VODO_EG, VODO_EB, 0.0F).endVertex();
+
+            buf.pos(0, 0, 0).color(VODO_R, VODO_G, VODO_B, 1.0F).endVertex();
+            buf.pos(cx, cy, cz).color(VODO_ER, VODO_EG, VODO_EB, 0.0F).endVertex();
+            buf.pos(ax, ay, az).color(VODO_ER, VODO_EG, VODO_EB, 0.0F).endVertex();
+
+            GlStateManager.popMatrix();
+        }
+        tess.draw();
     }
 
     @Override

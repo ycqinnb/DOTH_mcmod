@@ -1,0 +1,7 @@
+{
+    "parent": "block/cube_column",
+    "textures": {
+        "end": "doth:blocks/pale_log_top",
+        "side": "doth:blocks/pale_log_side"
+    }
+}
